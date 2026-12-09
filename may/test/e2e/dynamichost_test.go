@@ -129,10 +129,10 @@ func DynamicHostContexts() {
 				}).WithTimeout(2 * time.Minute).WithPolling(2 * time.Second).Should(Succeed())
 			})
 
-			It("reflects pipeline name in DynamicHost status when Runner has tekton.dev/pipeline label", func() {
+			It("reflects pipeline name in DynamicHost status when Runner has tekton.dev/pipelinerun label", func() {
 				podName := "dynamichost-pipeline-pod"
-				By("creating Pod with flavor annotation and tekton.dev/pipeline label (MAY propagates to Claim then Runner)")
-				createPodWithFlavorAndLabels(podName, dynamichostTestNamespace, dynamichostFlavor, map[string]string{"tekton.dev/pipeline": dynamichostPipeline})
+				By("creating Pod with flavor annotation and tekton.dev/pipelinerun label (MAY propagates to Claim then Runner)")
+				createPodWithFlavorAndLabels(podName, dynamichostTestNamespace, dynamichostFlavor, map[string]string{"tekton.dev/pipelinerun": dynamichostPipeline})
 				DeferCleanup(func() { deletePod(dynamichostTestNamespace, podName) })
 
 				By("waiting for Claim to be created and scheduled so Runner gets pipeline label from MAY")
