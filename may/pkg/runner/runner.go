@@ -66,6 +66,10 @@ func IsInitializationFailed(runner maykonfluxcidevv1alpha1.Runner) bool {
 	return IsNotReadyWithReason(runner, ConditionReasonInitializationFailed)
 }
 
+func IsCleaningFailed(runner maykonfluxcidevv1alpha1.Runner) bool {
+	return IsNotReadyWithReason(runner, ConditionReasonCleaningFailed)
+}
+
 func SetReady(runner *maykonfluxcidevv1alpha1.Runner) bool {
 	return apimeta.SetStatusCondition(&runner.Status.Conditions, metav1.Condition{
 		Type:    ConditionTypeReady,

@@ -67,6 +67,7 @@ type HostActualState string
 
 const (
 	HostActualStatePending  HostActualState = "Pending"
+	HostActualStateFailed   HostActualState = "Failed"
 	HostActualStateReady    HostActualState = "Ready"
 	HostActualStateDraining HostActualState = "Draining"
 	HostActualStateDrained  HostActualState = "Drained"

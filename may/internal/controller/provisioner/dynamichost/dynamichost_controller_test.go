@@ -362,6 +362,111 @@ var _ = Describe("DynamicHost Controller", func() {
 		})
 	})
 
+	Context("Runner Initialization", func() {
+		var reconciler DynamicHostReconciler
+		var typeNamespacedName types.NamespacedName
+		var d maykonfluxcidevv1alpha1.DynamicHost
+		var ns corev1.Namespace
+
+		BeforeEach(func(ctx context.Context) {
+			reconciler = DynamicHostReconciler{
+				Client: k8sClient,
+				Scheme: k8sClient.Scheme(),
+			}
+
+			By("Creating the Namespace")
+			ns = corev1.Namespace{
+				ObjectMeta: metav1.ObjectMeta{
+					GenerateName: "dynamichost-deletion-",
+				},
+			}
+			Expect(k8sClient.Create(ctx, &ns)).To(Succeed())
+
+			By("Creating the DynamicHost")
+			d = maykonfluxcidevv1alpha1.DynamicHost{
+				ObjectMeta: metav1.ObjectMeta{
+					GenerateName: "test-resource-",
+					Namespace:    ns.Name,
+					Finalizers:   []string{constants.HostControllerFinalizer},
+				},
+				Spec: maykonfluxcidevv1alpha1.DynamicHostSpec{
+					HostCoreSpec: maykonfluxcidevv1alpha1.HostCoreSpec{
+						Flavor: "flavor",
+						Status: maykonfluxcidevv1alpha1.HostStatusPending,
+					},
+					Runner: maykonfluxcidevv1alpha1.HostSpecRunner{
+						Hooks: nil,
+						Resources: corev1.ResourceList{
+							corev1.ResourceCPU: resource.MustParse("1"),
+						},
+					},
+				},
+			}
+			Expect(k8sClient.Create(ctx, &d)).To(Succeed())
+
+			typeNamespacedName = client.ObjectKeyFromObject(&d)
+
+			// Ensure Runners exists
+			Expect(reconciler.ensureRunnerExists(ctx, &d)).To(Succeed())
+			rr := fetchRunners(ctx, k8sClient, typeNamespacedName)
+			Expect(rr.Items).To(HaveLen(1))
+			Expect(runner.IsReady(rr.Items[0])).To(BeFalse())
+		})
+
+		AfterEach(func(ctx context.Context) {
+			By("Cleaning up any Runner objects associated with a DynamicHost")
+			rr := fetchRunners(ctx, k8sClient, typeNamespacedName)
+			for _, r := range rr.Items {
+				if len(r.Finalizers) > 0 {
+					r.Finalizers = []string{}
+					Expect(k8sClient.Update(ctx, &r)).To(Succeed())
+				}
+				Expect(k8sClient.Delete(ctx, &r)).To(Succeed())
+				Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(&r), &maykonfluxcidevv1alpha1.Runner{})).To(
+					MatchError(kerrors.IsNotFound, "IsNotFound"))
+			}
+
+			By("Cleaning up the specific resource instance DynamicHost")
+			h := maykonfluxcidevv1alpha1.DynamicHost{}
+			err := k8sClient.Get(ctx, typeNamespacedName, &h)
+			Expect(err).To(Or(Not(HaveOccurred()), MatchError(kerrors.IsNotFound, "IsNotFound")))
+			if err == nil {
+				h.Finalizers = []string{}
+				Expect(k8sClient.Update(ctx, &h)).To(Succeed())
+				Expect(k8sClient.Delete(ctx, &h)).To(Or(Not(HaveOccurred()), MatchError(kerrors.IsNotFound, "IsNotFound")))
+			}
+			Expect(k8sClient.Get(ctx, typeNamespacedName, &h)).To(Or(
+				Not(HaveOccurred()), MatchError(kerrors.IsNotFound, "IsNotFound")))
+		})
+
+		When("DynamicHost is ready", func() {
+			It("moves the DynamicHost status to Failed", func(ctx context.Context) {
+				By("Setting Runners with InitializationFailed state")
+				rr := fetchRunners(ctx, k8sClient, typeNamespacedName)
+				for _, r := range rr.Items {
+					Expect(runner.SetNotReadyInitializationFailed(&r, "init failed")).To(BeTrue())
+					Expect(k8sClient.Status().Update(ctx, &r)).To(Succeed())
+				}
+
+				By("Setting the DynamicHost as Ready")
+				h := maykonfluxcidevv1alpha1.DynamicHost{}
+				Expect(k8sClient.Get(ctx, typeNamespacedName, &h)).To(Succeed())
+				h.Status.State = new(maykonfluxcidevv1alpha1.HostActualStateReady)
+				Expect(k8sClient.Status().Update(ctx, &h)).To(Succeed())
+
+				By("Reconciling the DynamicHost")
+				res, err := reconciler.Reconcile(ctx, ctrl.Request{NamespacedName: typeNamespacedName})
+				Expect(res).To(BeZero())
+				Expect(err).NotTo(HaveOccurred())
+
+				By("Checking the DynamicHost status")
+				h = maykonfluxcidevv1alpha1.DynamicHost{}
+				Expect(k8sClient.Get(ctx, typeNamespacedName, &h)).To(Succeed())
+				Expect(h.Status.State).To(Equal(new(maykonfluxcidevv1alpha1.HostActualStateFailed)))
+			})
+		})
+	})
+
 	Context("DynamicHost deletion", func() {
 		var reconciler DynamicHostReconciler
 		var typeNamespacedName types.NamespacedName

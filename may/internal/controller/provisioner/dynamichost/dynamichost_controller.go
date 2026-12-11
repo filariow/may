@@ -111,6 +111,11 @@ func (r *DynamicHostReconciler) drainHost(ctx context.Context, h maykonfluxcidev
 		return err
 	}
 
+	if runner.IsInitializationFailed(u) || runner.IsCleaningFailed(u) {
+		h.Status.State = new(maykonfluxcidevv1alpha1.HostActualStateFailed)
+		return r.Status().Update(ctx, &h)
+	}
+
 	// ensure runners' info are in status
 	if updated, err := r.ensureRunnersInfoIsInStatus(ctx, h, u); err != nil || updated {
 		return err
@@ -240,6 +245,11 @@ func (r *DynamicHostReconciler) ensureRunnerExists(ctx context.Context, h *mayko
 		}
 
 		return err
+	}
+
+	if runner.IsInitializationFailed(u) || runner.IsCleaningFailed(u) {
+		h.Status.State = new(maykonfluxcidevv1alpha1.HostActualStateFailed)
+		return r.Status().Update(ctx, h)
 	}
 
 	// ensure runners' info are in status
